@@ -40,7 +40,7 @@ namespace UnionTypes.Toolkit.Generators
             // must be partial struct and have "Union" comment property or "Cases" method
             return node is StructDeclarationSyntax decl
                 && decl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
-                && (HasUnionProperty(decl) || HasCasesMethod(decl));
+                && HasUnionProperty(decl);
         }
 
         private static bool HasUnionProperty(StructDeclarationSyntax decl)
@@ -48,23 +48,9 @@ namespace UnionTypes.Toolkit.Generators
             return decl.HasCommentProperty("union");
         }
 
-        private static bool HasCasesMethod(StructDeclarationSyntax decl)
+        private static bool HasFactoryProperty(StructDeclarationSyntax decl)
         {
-            return decl.Members.Any(m =>
-                m is MethodDeclarationSyntax method 
-                && method.Identifier.Text == "Cases"
-                && method.Modifiers.Any(mod => mod.IsKind(SyntaxKind.PartialKeyword))
-                && method.ReturnType is PredefinedTypeSyntax pts && pts.Keyword.IsKind(SyntaxKind.VoidKeyword)
-                && method.ParameterList.Parameters.Count > 0);
-        }
-
-        private static bool HasCasesMethod(INamedTypeSymbol symbol)
-        {
-            return symbol.GetMembers().OfType<IMethodSymbol>().Any(method =>
-                method.Name == "Cases"
-                && method.IsPartialDefinition
-                && method.ReturnsVoid
-                && method.Parameters.Length > 0);
+            return decl.HasCommentProperty("factory");
         }
 
         private static (string? DefaultValue, Location? Location) GetDefaultValueFromParameter(
@@ -250,14 +236,16 @@ namespace UnionTypes.Toolkit.Generators
             var modifiers = GetModifiers(unionType);
             var accessibility = GetMemberAccessibilityForType(unionType);
 
+            var unionNode = (StructDeclarationSyntax)unionType.GetDeclarationNodes().FirstOrDefault();
+            var generateFactories = HasFactoryProperty(unionNode);
+
             // get all cases declared for union type
-            if (HasCasesMethod(unionType))
+            GetTypeCasesFromPartialConstructors(unionType, cases, diagnostics);
+
+            // no constructors? get cases from nested types instead
+            if (cases.Count == 0)
             {
-                GetTypeCasesFromPrivateCaseMethod(unionType, cases, diagnostics);               
-            }
-            else
-            {
-                GetTypeCasesFromPartialConstructors(unionType, cases, diagnostics);
+                GetTypeCasesFromNestedTypes(unionType, cases, diagnostics);                
             }
 
             if (cases.Count > 0)
@@ -273,7 +261,8 @@ namespace UnionTypes.Toolkit.Generators
                     fullName,
                     cases,
                     layoutStyle,
-                    accessibility
+                    accessibility,
+                    generateFactories
                     );
 
                 info = new GenerationInfo(namespaceName, usings, union, diagnostics);
@@ -375,6 +364,36 @@ namespace UnionTypes.Toolkit.Generators
             }
         }
 
+        private void GetTypeCasesFromNestedTypes(
+            INamedTypeSymbol unionType,
+            List<CaseDesc> cases,
+            List<Diagnostic> diagnostics)
+        {
+            var caseTypes = unionType.GetMembers()
+                .OfType<INamedTypeSymbol>()
+                .ToList();
+
+            for (int i = 0; i < caseTypes.Count; i++)
+            {
+                var caseDV = GetDefaultValueFromMember(unionType, caseTypes[i]);                    
+                var declaringNode = caseTypes[i].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()!;
+                var accessibility = GetAccessibility(caseTypes[i].DeclaredAccessibility);
+
+                var caseDesc = GetCaseDesc(
+                    caseTypes, 
+                    i, 
+                    diagnostics, 
+                    declaringNode,
+                    "value", 
+                    hasPartialConstructorDefinition: false, 
+                    constructorAccessiblity: accessibility,
+                    defaultValue: caseDV.DefaultValue
+                    );
+
+                cases.Add(caseDesc);
+            }
+        }
+
         private void GetTypeCasesFromPrivateCaseMethod(
             INamedTypeSymbol unionType, 
             List<CaseDesc> cases,
@@ -443,13 +462,7 @@ namespace UnionTypes.Toolkit.Generators
             var kind = GetTypeDescKind(nnType);
 
             var storageKind = GetStorageKind(nnType, diagnostics, caseDeclaration, useOverride: true);
-
-            var members = 
-                (storageKind == StorageKind.Decompose 
-                    || (storageKind == StorageKind.Overlap && IsTrustedDecomposableType(nnType)))
-                    ? GetDecomposibleMembers(nnType, diagnostics, caseDeclaration)
-                    : Array.Empty<MemberDesc>();
-
+            var members = GetConstructableMembers(nnType, diagnostics, caseDeclaration);
             var typeDesc = new TypeDesc(typeName, kind, storageKind, members);
 
             // determine which other cases are not truly disjoin from this one
@@ -612,10 +625,14 @@ namespace UnionTypes.Toolkit.Generators
             return false;
         }
 
-        private IReadOnlyList<MemberDesc> GetDecomposibleMembers(ITypeSymbol type, List<Diagnostic> diagnostics, SyntaxNode caseDeclaration)
+        /// <summary>
+        /// Gets members for types that can be constructed
+        /// </summary>
+        private IReadOnlyList<MemberDesc> GetConstructableMembers(ITypeSymbol type, List<Diagnostic> diagnostics, SyntaxNode caseDeclaration)
         {
-            if (type.IsValueType
-                && type is INamedTypeSymbol nt)
+            if (type is INamedTypeSymbol nt
+                && (type.TypeKind == TypeKind.Class || type.TypeKind == TypeKind.Struct)
+                && !type.IsAbstract)  // cannot reconstruct instance
             {
                 if (type.IsTupleType)
                 {
@@ -659,12 +676,6 @@ namespace UnionTypes.Toolkit.Generators
                         {
                             // we have a constructor/destructor pair
                             members.AddRange(bestMatchingPair.Constructor.Parameters.Select(p => CreateCaseMember(p.Name, p.Type, isParameter: true, diagnostics, caseDeclaration)));
-                        }
-                        else if (defaultConstructor == null && !type.IsValueType)
-                        {
-                            // if there is no default constructor, then we cannot decompose this type.
-                            ReportNonDecomposableCase(type, diagnostics, caseDeclaration);
-                            return Array.Empty<MemberDesc>();
                         }
                     }
 
@@ -723,10 +734,10 @@ namespace UnionTypes.Toolkit.Generators
             var kind = GetTypeDescKind(type);
             var typeName = GetTypeFullName(type);
             var storageKind = GetStorageKind(type, diagnostics, caseDeclaration, useOverride: false);
-            var nestedMembers = GetDecomposibleMembers(type, diagnostics, caseDeclaration);
-            var typeDesc = new TypeDesc(typeName, kind, storageKind, nestedMembers);
-            var memberDesc = new MemberDesc(name, typeDesc, isParameter);
-            return memberDesc;
+            var members = GetConstructableMembers(type, diagnostics, caseDeclaration);
+            var typeDesc = new TypeDesc(typeName, kind, storageKind, members);
+            var result = new MemberDesc(name, typeDesc, isParameter);
+            return result;
         }
 
         private static string GetTuplePropertyName(IParameterSymbol parameter)
@@ -906,8 +917,9 @@ namespace UnionTypes.Toolkit.Generators
                     }
                 case CATypeKind.Interface:
                     return TypeDescKind.Interface;
-                case CATypeKind.Class:
                 case CATypeKind.Array:
+                    return TypeDescKind.Array;
+                case CATypeKind.Class:
                 case CATypeKind.Dynamic:
                 case CATypeKind.Delegate:
                     return TypeDescKind.Class;                

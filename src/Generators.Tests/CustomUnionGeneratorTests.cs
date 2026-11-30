@@ -151,13 +151,13 @@ namespace Tests
                 new UnionInfo(
                     "TestUnion",
                     [
-                        new CaseDesc(new TypeDesc("A",
+                        new CaseDesc(new TypeDesc("A", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.Int32, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.String, isParameter: true)
                                 ]
                             )),
-                        new CaseDesc(new TypeDesc("B",
+                        new CaseDesc(new TypeDesc("B", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.Float, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.Int32, isParameter: true),
@@ -191,32 +191,32 @@ namespace Tests
                 new UnionInfo(
                     "TestUnion",
                     [
-                        new CaseDesc(new TypeDesc("A",
+                        new CaseDesc(new TypeDesc("A", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.String, isParameter: true)
                             ]
                             )),
-                        new CaseDesc(new TypeDesc("B",
+                        new CaseDesc(new TypeDesc("B", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.Int32, isParameter: true)
                             ]
                             )),
-                        new CaseDesc(new TypeDesc("C",
+                        new CaseDesc(new TypeDesc("C", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.Int32, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.String, isParameter: true)
                             ])),
-                        new CaseDesc(new TypeDesc("D",
+                        new CaseDesc(new TypeDesc("D", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.String, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.Int32, isParameter: true)
                             ])),
-                        new CaseDesc(new TypeDesc("E",
+                        new CaseDesc(new TypeDesc("E", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.String, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.String, isParameter: true)
                             ])),
-                        new CaseDesc(new TypeDesc("F",
+                        new CaseDesc(new TypeDesc("F", TypeDescKind.Struct, StorageKind.Decompose,
                             [
                                 new MemberDesc("Value", TypeDesc.Int32, isParameter: true),
                                 new MemberDesc("Value2", TypeDesc.Int32, isParameter: true)

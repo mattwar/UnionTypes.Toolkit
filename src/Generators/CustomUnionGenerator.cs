@@ -70,7 +70,7 @@ namespace UnionTypes.Toolkit.Generators
             {
                 _writer.WriteLine("[System.Runtime.CompilerServices.Union]");
                 _writer.WriteLine($"[StructLayout(LayoutKind.Sequential)]");
-                _writer.WriteLine($"{union.Accessibility} partial struct {union.DeclarationName} : System.Runtime.CompilerServices.IUnion");
+                _writer.WriteLine($"{union.Accessibility} partial struct {union.NameWithArgs} : System.Runtime.CompilerServices.IUnion");
                 _writer.WriteBraceNested(() =>
                 {
                     _writer.WriteLineSeparatedBlocks(() =>
@@ -85,6 +85,86 @@ namespace UnionTypes.Toolkit.Generators
                         _writer.WriteBlock(() => WriteTryGetValueMethods(layout));
                     });
                 });
+
+                if (layout.Union.GenerateFactories)
+                {
+                    WriteFactoryMethods(layout);
+                }
+            }
+        }
+
+        private void WriteFactoryMethods(UnionLayout layout)
+        {
+            var union = layout.Union;
+            _writer.WriteLine();
+            _writer.WriteLine("// Factory methods for constructing the cases");
+            _writer.WriteLine($"{union.Accessibility} static class {union.NameWithArgs}Extensions");
+            _writer.WriteBraceNested(() =>
+            {
+                _writer.WriteLineSeparatedBlocks(() =>
+                {
+                    _writer.WriteBlock(()=>
+                    {
+                        foreach (var caseLayout in layout.CaseLayouts)
+                        {
+                            WriteFactorySingleton(caseLayout);
+                        }
+                    });
+
+                    _writer.WriteBlock(() =>
+                    {
+                        _writer.WriteLine($"extension ({layout.Union.NameWithArgs})");
+                        _writer.WriteBraceNested(() =>
+                        {
+                            foreach (var caseLayout in layout.CaseLayouts)
+                            {
+                                WriteFactory(caseLayout);
+                            }
+                        });                       
+                    });
+                });
+
+            });
+
+            void WriteFactorySingleton(CaseLayout caseLayout)
+            {
+                if (CanHaveFactory(caseLayout) && CanHaveSingleton(caseLayout)) // record?
+                {
+                    _writer.WriteLine($"private static readonly {caseLayout.Case.Type.FullName} {caseLayout.Case.Type.SimpleName}_singleton = new {caseLayout.Case.Type.FullName}();");
+                }
+            }
+
+            bool CanHaveSingleton(CaseLayout caseLayout)
+            {
+                return caseLayout.Case.Type.Members.Count == 0
+                    && caseLayout.Case.Type.Kind == TypeDescKind.Class;
+            }
+
+            bool CanHaveFactory(CaseLayout caseLayout)
+            {
+                // class or structs with only types with all members specified via constructor parameters can have factories
+                return (caseLayout.Case.Type.Kind == TypeDescKind.Class || caseLayout.Case.Type.Kind == TypeDescKind.Struct)
+                    && caseLayout.Case.Type.Members.All(m => m.IsParameter);
+            }
+
+            void WriteFactory(CaseLayout caseLayout)
+            {
+                // only generate factories for types with all members specified via constructor parameters
+                if (CanHaveFactory(caseLayout))
+                {
+                    var parameters = string.Join(", ", caseLayout.Case.Type.Members.Select(m => $"{m.Type.FullName} {m.Name}"));
+                    var args = string.Join(", ", caseLayout.Case.Type.Members.Select(m => m.Name));
+
+                    // if no constructor parameters and a reference type (class), we can create a singleton instance to avoid repeated allocations
+                    if (CanHaveSingleton(caseLayout))
+                    {
+                        _writer.WriteLine($"{caseLayout.Case.MemberAccessibility} static {layout.Union.NameWithArgs} {caseLayout.Case.Type.NameWithArgs}({parameters}) => {caseLayout.Case.Type.SimpleName}_singleton;");
+                    }
+                    else
+                    {
+                        _writer.WriteLine($"{caseLayout.Case.MemberAccessibility} static {layout.Union.NameWithArgs} {caseLayout.Case.Type.NameWithArgs}({parameters}) => new {caseLayout.Case.Type.FullName}({args});");                        
+                    }
+                }
             }
         }
 
@@ -98,11 +178,11 @@ namespace UnionTypes.Toolkit.Generators
             // and will always be pointer-size aligned.
             foreach (var field in layout.DataFields)
             {
-                _writer.WriteLine($"private readonly {field.Type.TypeName} {field.Name};");
+                _writer.WriteLine($"private readonly {field.Type.FullName} {field.Name};");
             }
 
             if (layout.OverlappedField != null)
-                _writer.WriteLine($"private readonly {layout.OverlappedField.Type.TypeName} {layout.OverlappedField.Name};");
+                _writer.WriteLine($"private readonly {layout.OverlappedField.Type.FullName} {layout.OverlappedField.Name};");
 
             // put tag field at end so it may fit inside any otherwise padding space left over from the overlapped field being less than pointer size aligned.
             if (layout.TagField != null)
@@ -127,7 +207,7 @@ namespace UnionTypes.Toolkit.Generators
                     {
                         if (caseLayout.OverlappedCaseField != null)
                         {
-                            _writer.WriteLine($"[FieldOffset(0)] public {caseLayout.OverlappedCaseField.Type.TypeName} {caseLayout.OverlappedCaseField.Name};");
+                            _writer.WriteLine($"[FieldOffset(0)] public {caseLayout.OverlappedCaseField.Type.FullName} {caseLayout.OverlappedCaseField.Name};");
                         }
                     }
                 });
@@ -143,8 +223,8 @@ namespace UnionTypes.Toolkit.Generators
             {
                 if (caseInfo.GenerateType)
                 {
-                    var members = string.Join(", ", caseInfo.Type.Members.Select(m => $"{m.Type.TypeName} {m.Name}"));
-                    _writer.WriteLine($"public record struct {caseInfo.Type.TypeName}({members});");
+                    var members = string.Join(", ", caseInfo.Type.Members.Select(m => $"{m.Type.FullName} {m.Name}"));
+                    _writer.WriteLine($"public record struct {caseInfo.Type.FullName}({members});");
                 }
             }
         }
@@ -169,7 +249,7 @@ namespace UnionTypes.Toolkit.Generators
                 var caseType = caseLayout.Case.Type;
                 var parameterName = caseLayout.Case.ConstructorParameterName ?? "value";
                 var partialMod = caseLayout.Case.HasPartialConstructorDefinition ? "partial " : "";
-                _writer.WriteLine($"{caseLayout.Case.ConstructorAccessibility} {partialMod}{layout.Union.SimpleName}({caseType.TypeName} {parameterName})");
+                _writer.WriteLine($"{caseLayout.Case.ConstructorAccessibility} {partialMod}{layout.Union.SimpleName}({caseType.FullName} {parameterName})");
                 _writer.WriteBraceNested(() =>
                 {
                     if (caseType.IsReference
@@ -375,7 +455,7 @@ namespace UnionTypes.Toolkit.Generators
 
                 if (locals.Count > 0)
                 {
-                    _writer.WriteLine($"private {caseLayout.StorageType.TypeName} {AccessorNamePrefix}{caseLayout.TagValue}()");
+                    _writer.WriteLine($"private {caseLayout.StorageType.FullName} {AccessorNamePrefix}{caseLayout.TagValue}()");
                     _writer.WriteBraceNested(() =>
                     {
                         // multi-element overlapped data into locals
@@ -396,7 +476,7 @@ namespace UnionTypes.Toolkit.Generators
                 }
                 else
                 {
-                    _writer.Write($"private {caseLayout.StorageType.TypeName} {AccessorNamePrefix}{caseLayout.TagValue}() => ");
+                    _writer.Write($"private {caseLayout.StorageType.FullName} {AccessorNamePrefix}{caseLayout.TagValue}() => ");
                     AccessElement(caseLayout, map);
                     _writer.WriteLine(";");
                 }               
@@ -434,7 +514,7 @@ namespace UnionTypes.Toolkit.Generators
                 else if (elementLayout.Field != null)
                 {
                     if (!elementLayout.Field.Type.Equals(elementLayout.StorageType))
-                        _writer.Write($"({elementLayout.StorageType.TypeName})");
+                        _writer.Write($"({elementLayout.StorageType.FullName})");
 
                     WriteFieldReference(elementLayout.Field);
                 }
@@ -609,7 +689,7 @@ namespace UnionTypes.Toolkit.Generators
 
             void WriteCaseTypeGetValue(CaseLayout caseLayout)
             {
-                _writer.WriteLine($"{caseLayout.Case.MemberAccessibility} bool TryGetValue([NotNullWhen(true)] out {caseLayout.Case.Type.TypeName} value)");
+                _writer.WriteLine($"{caseLayout.Case.MemberAccessibility} bool TryGetValue([NotNullWhen(true)] out {caseLayout.Case.Type.FullName} value)");
                 _writer.WriteBraceNested(() =>
                 {
                     if (caseLayout.Case.NonDisjointCases.Count > 0)
@@ -636,7 +716,7 @@ namespace UnionTypes.Toolkit.Generators
                                 else if (caseLayout.Case.NonDisjointCases.Contains(i))
                                 {
                                     // this is a different case, so test it against this case's type and return the value if it matches
-                                    _writer.WriteLine($"case {otherCaseLayout.TagValue} when {caseAccessExpr} is {caseLayout.StorageType.TypeName} v:");
+                                    _writer.WriteLine($"case {otherCaseLayout.TagValue} when {caseAccessExpr} is {caseLayout.StorageType.FullName} v:");
                                     _writer.WriteLineNested($"value = v;");
                                     if (caseLayout.Case.Type.MightBeNullable)
                                         _writer.WriteLineNested("return value is not null;");
@@ -850,7 +930,7 @@ namespace UnionTypes.Toolkit.Generators
                             break;
                         case StorageKind.Isolate:
                             field = GetValueField(member.Type, allowBoxing: false);
-                            layout = new MemberLayout(member, field, false, false, null);
+                            layout = new MemberLayout(member, field, isOverlapped:false, isDecomposed:false, null);
                             memberLayouts.Add(layout);
                             break;
                         case StorageKind.Overlap:
@@ -858,21 +938,21 @@ namespace UnionTypes.Toolkit.Generators
                             {
                                 // if only one member of this case is overlappable then specify field for simplicity
                                 field = overlappedMemberCount == 1 ? overlappedCaseField : null;
-                                layout = new MemberLayout(member, field, true, false, null);
+                                layout = new MemberLayout(member, field, isOverlapped:true, isDecomposed:false, null);
                                 memberLayouts.Add(layout);
                             }
-                            else if (member.Type.Members.Count > 0)
+                            else if (member.Type.Members.Count > 0) // only decompose if the type is a value type
                             {
                                 // cannot overlap if only one case has overlappable elements, so decompose the member instead
                                 nestedLayouts = CreateMemberLayouts(member.Type.Members, null, 0);
-                                layout = new MemberLayout(member, null, false, true, nestedLayouts);
+                                layout = new MemberLayout(member, null, isOverlapped:false, isDecomposed:true, nestedLayouts);
                                 memberLayouts.Add(layout);
                             }
                             else
                             {
                                 // otherwise, isolate the member
                                 field = GetValueField(member.Type, allowBoxing: false);
-                                layout = new MemberLayout(member, field, false, false, null);
+                                layout = new MemberLayout(member, field, isOverlapped:false, isDecomposed:false, null);
                                 memberLayouts.Add(layout);
                             }
                             break;
@@ -887,7 +967,7 @@ namespace UnionTypes.Toolkit.Generators
                 // if more than one member return a tuple type for the overlapped case data
                 if (overlappedMembers.Count == 1)
                     return overlappedMembers[0].Type;
-                var name = $"({string.Join(", ", overlappedMembers.Select(m => m.Type.TypeName))})";
+                var name = $"({string.Join(", ", overlappedMembers.Select(m => m.Type.FullName))})";
                 return new TypeDesc(name, TypeDescKind.Struct, StorageKind.Overlap);
             }
 
@@ -1162,9 +1242,9 @@ namespace UnionTypes.Toolkit.Generators
     public class UnionInfo : IEquatable<UnionInfo>
     {
         /// <summary>
-        /// The name used to declare the type (include type parameters if any)
+        /// The name used to declare the type (include type parameters but not namespace)
         /// </summary>
-        public string DeclarationName { get; }
+        public string NameWithArgs { get; }
 
         /// <summary>
         /// The name w/o type parameters (used for constructor declarations)
@@ -1191,25 +1271,32 @@ namespace UnionTypes.Toolkit.Generators
         /// </summary>
         public IReadOnlyList<CaseDesc> Cases { get; }
 
+        /// <summary>
+        /// If true, factory methods for constructing the cases will be generated
+        /// </summary>
+        public bool GenerateFactories { get; }
+
         public UnionInfo(
             string name,
             IReadOnlyList<CaseDesc> cases,
             LayoutStyle style = LayoutStyle.Tagged,
-            string accessibility = "public"
+            string accessibility = "public",
+            bool generateFactories = false
             )
         {
-            this.DeclarationName = GetDeclarationName(name);
+            this.NameWithArgs = GetNameWithArgs(name);
             this.SimpleName = GetSimpleName(name);
             this.Namespace = GetNamespace(name);
             this.Style = style;
             this.Cases = cases;
             this.Accessibility = accessibility;
+            this.GenerateFactories = generateFactories;
         }
 
         /// <summary>
         /// Gets name without any dotted path.
         /// </summary>
-        private static string GetDeclarationName(string name)
+        private static string GetNameWithArgs(string name)
         {
             // remove global prefix is present
             if (name.StartsWith("global::"))
@@ -1241,7 +1328,7 @@ namespace UnionTypes.Toolkit.Generators
         /// </summary>
         private static string GetSimpleName(string name)
         {
-            var declName = GetDeclarationName(name);
+            var declName = GetNameWithArgs(name);
 
             // remove type parameters if present
             var firstLT = declName.IndexOf('<');
@@ -1253,7 +1340,7 @@ namespace UnionTypes.Toolkit.Generators
 
         public bool Equals(UnionInfo other)
         {
-            if (this.DeclarationName.Equals(other.DeclarationName)
+            if (this.NameWithArgs.Equals(other.NameWithArgs)
                 && this.Namespace.Equals(other.Namespace)
                 && this.Style == other.Style
                 && this.Accessibility == other.Accessibility
@@ -1261,7 +1348,7 @@ namespace UnionTypes.Toolkit.Generators
             {
                 for (int i = 0; i < this.Cases.Count; i++)
                 {
-                    if (!this.Cases[i].Type.TypeName.Equals(other.Cases[i].Type.TypeName))
+                    if (!this.Cases[i].Type.FullName.Equals(other.Cases[i].Type.FullName))
                         return false;
                 }
                 return true;
@@ -1274,7 +1361,7 @@ namespace UnionTypes.Toolkit.Generators
 
         public override int GetHashCode()
         {
-            return this.DeclarationName.GetHashCode();
+            return this.NameWithArgs.GetHashCode();
         }
     }
 
@@ -1389,9 +1476,24 @@ namespace UnionTypes.Toolkit.Generators
     public class TypeDesc : IEquatable<TypeDesc>
     {
         /// <summary>
-        /// The full type name of the type
+        /// The full type name of the type (including namespace, nesting and type parameters)
         /// </summary>
-        public string TypeName { get; }
+        public string FullName { get; }
+
+        /// <summary>
+        /// The name of the type including type arguments but not namespace or nesting.
+        /// </summary>
+        public string NameWithArgs { get; }
+
+        /// <summary>
+        /// The simple (identifier only) name of the type
+        /// </summary>
+        public string SimpleName { get; }
+
+        /// <summary>
+        /// The namespace of the type
+        /// </summary>
+        public string Namespace { get; }
 
         /// <summary>
         /// The kind of type (primitive, class, struct, etc.)
@@ -1419,24 +1521,27 @@ namespace UnionTypes.Toolkit.Generators
         public TypeDesc Nullable { get; }
 
         private TypeDesc(
-            string typeName, 
+            string fullName, 
             TypeDescKind kind, 
             StorageKind storage,    
             IReadOnlyList<MemberDesc>? members, 
             TypeDesc? nullable,
             TypeDesc? nonNullable)
         {
-            this.TypeName = typeName;
+            this.FullName = fullName;
+            this.NameWithArgs = GetNameWithArgs(fullName);
+            this.SimpleName = GetSimpleName(fullName);
+            this.Namespace = GetNamespace(fullName);
             this.Kind = kind;
             this.Members = members ?? Array.Empty<MemberDesc>();
             this.Storage = storage == StorageKind.None ? GetDefaultStorageKind(this) : storage;
 
             if (nullable == null)
             {
-                if (IsNullableType(typeName))
+                if (IsNullableType(fullName))
                     this.Nullable = this; // i'm the nullable type
                 else
-                    this.Nullable = new TypeDesc(typeName + "?", kind, StorageKind.None, members, null, this);
+                    this.Nullable = new TypeDesc(fullName + "?", kind, StorageKind.None, members, null, this);
             }
             else
             {
@@ -1445,8 +1550,8 @@ namespace UnionTypes.Toolkit.Generators
 
             if (nonNullable == null)
             {
-                if (IsNullableType(typeName))
-                    this.NonNullable = new TypeDesc(typeName.Substring(0, typeName.Length - 1), kind, StorageKind.None, members, this, null);
+                if (IsNullableType(fullName))
+                    this.NonNullable = new TypeDesc(fullName.Substring(0, fullName.Length - 1), kind, StorageKind.None, members, this, null);
                 else
                     this.NonNullable = this; // i'm the non-nullable type
             }
@@ -1456,12 +1561,58 @@ namespace UnionTypes.Toolkit.Generators
             }
         }
 
+        /// <summary>
+        /// Gets name without any dotted path.
+        /// </summary>
+        private static string GetNameWithArgs(string name)
+        {
+            // remove global prefix is present
+            if (name.StartsWith("global::"))
+                name = name.Substring("global::".Length);
+
+            // remove namespace if present
+            var lastDot = name.LastIndexOf('.');
+            if (lastDot > 0)
+                return name.Substring(lastDot + 1);
+
+            return name;
+        }
+
+        private static string GetNamespace(string name)
+        {
+            // remove global prefix is present
+            if (name.StartsWith("global::"))
+                name = name.Substring("global::".Length);
+
+            var lastDot = name.LastIndexOf('.');
+            if (lastDot > 0)
+                return name.Substring(0, lastDot);
+
+            return "";
+        }
+
+        /// <summary>
+        /// Gets name without any dotted path or type parameters.
+        /// </summary>
+        private static string GetSimpleName(string name)
+        {
+            var declName = GetNameWithArgs(name);
+
+            // remove type parameters if present
+            var firstLT = declName.IndexOf('<');
+            if (firstLT >= 0)
+                return declName.Substring(0, firstLT);
+
+            return declName;
+        }
+
         private static StorageKind GetDefaultStorageKind(TypeDesc type) =>
             type.Kind switch
             {
                 TypeDescKind.Primitive => StorageKind.Overlap,
                 TypeDescKind.Class => StorageKind.Box,
                 TypeDescKind.Interface => StorageKind.Box,
+                TypeDescKind.Array => StorageKind.Box,
                 TypeDescKind.Struct => StorageKind.Isolate,
                 TypeDescKind.UnconstrainedTypeParameter => StorageKind.Isolate,
                 TypeDescKind.ClassTypeParameter => StorageKind.Box,
@@ -1474,24 +1625,16 @@ namespace UnionTypes.Toolkit.Generators
         /// <summary>
         /// Construct a <see cref="TypeDesc"/> that has no members.
         /// </summary>
-        public TypeDesc(string typeName, TypeDescKind kind, StorageKind storage = StorageKind.None)
-            : this(typeName, kind, storage, null, null, null)
-        {
-        }
-
-        /// <summary>
-        /// Construct a <see cref="TypeDesc"/> that is a decomposable struct.
-        /// </summary>
-        public TypeDesc(string typeName, IReadOnlyList<MemberDesc> members)
-            : this(typeName, TypeDescKind.Struct, StorageKind.Decompose, members, null, null)
+        public TypeDesc(string fullName, TypeDescKind kind, StorageKind storage = StorageKind.None)
+            : this(fullName, kind, storage, null, null, null)
         {
         }
 
         /// <summary>
         /// Construct a <see cref="TypeDesc"/> that is a fully described.
         /// </summary>
-        public TypeDesc(string typeName, TypeDescKind kind, StorageKind storage, IReadOnlyList<MemberDesc>? members = null)
-            : this(typeName, kind, storage, members, null, null)
+        public TypeDesc(string fullName, TypeDescKind kind, StorageKind storage, IReadOnlyList<MemberDesc>? members = null)
+            : this(fullName, kind, storage, members, null, null)
         {
         }
 
@@ -1504,6 +1647,7 @@ namespace UnionTypes.Toolkit.Generators
                 TypeDescKind.Class => true,
                 TypeDescKind.Interface => true,
                 TypeDescKind.ClassTypeParameter => true,
+                TypeDescKind.Array => true,
                 _ => false,
             };
 
@@ -1550,7 +1694,7 @@ namespace UnionTypes.Toolkit.Generators
         {
             if (this.Kind != other.Kind
                 || this.Storage != other.Storage
-                || this.TypeName != other.TypeName)
+                || this.FullName != other.FullName)
                 return false;
 
             if (this.Members.Count != other.Members.Count)
@@ -1570,7 +1714,7 @@ namespace UnionTypes.Toolkit.Generators
 
         public override int GetHashCode()
         {
-            return this.TypeName.GetHashCode();
+            return this.FullName.GetHashCode();
         }
 
 
@@ -1637,6 +1781,11 @@ namespace UnionTypes.Toolkit.Generators
         /// Any interface
         /// </summary>
         Interface,
+
+        /// <summary>
+        /// Any array type
+        /// </summary>
+        Array,
 
         /// <summary>
         /// Any struct not known to be overlappable
