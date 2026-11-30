@@ -15,43 +15,6 @@ using static GeneratorTestHelpers;
 public class CustomUnionSourceGeneratorTests
 {
     [TestMethod]
-    public void TestCaseMethod_BackwardCompat()
-    {
-        TestGenerator<CustomUnionSourceGenerator>(
-            """
-            public partial struct MyUnion
-            {
-                partial void Cases(int case1, float case2);
-            }
-            """,
-            generatedText =>
-            {
-                // prove that contents of the two decomposable cases got overlapped into the overlapped field
-                Assert.IsTrue(HasOverlappedField(generatedText));
-                Assert.IsTrue(HasOverlappedCaseField(generatedText, 1, "int"));
-                Assert.IsTrue(HasOverlappedCaseField(generatedText, 2, "float"));
-                Assert.IsFalse(HasValueFields(generatedText)); // no value fields
-            },
-            """
-            using System;
-            using System.Diagnostics;
-
-            MyUnion u1 = 10;
-            Debug.Assert(u1 is int i && i == 10);
-            Debug.Assert(u1.HasValue);
-            Debug.Assert(u1.Value is int iv && iv == 10);
-            Debug.Assert(u1.TryGetValue(out int tgi) && tgi == 10);
-
-            MyUnion u2 = 10.0f;
-            Debug.Assert(u2 is float f && f == 10.0f);
-            Debug.Assert(u2.HasValue);
-            Debug.Assert(u2.Value is float fv && fv == 10.0f);
-            Debug.Assert(u2.TryGetValue(out float tgf) && tgf == 10.0f);
-            """
-            );
-    }
-
-    [TestMethod]
     public void TestOverlappableCases_Primitives()
     {
         TestGenerator<CustomUnionSourceGenerator>(
@@ -436,7 +399,7 @@ public class CustomUnionSourceGeneratorTests
     public void TestCaseLayoutOverrides_Overlap()
     {   
         // currently, overlap will be inferred from any type this is a struct without reference type members.
-        // and if it is overlappable, the @overlap is perferred.
+        // and if it is overlappable, the @overlap is preferred.
         // so the @overlap annotation does not actually do anything except cause a diagnostic if the type is deemed not be be overlappable.
         TestGenerator<CustomUnionSourceGenerator>(
             """
@@ -481,13 +444,13 @@ public class CustomUnionSourceGeneratorTests
             """
             using System;
 
+            // @union
             public partial struct MyUnion
             {
-                partial void Cases(
-                    int case1, 
-                    // @overlap
-                    <<string case2>>
-                    );
+                public partial MyUnion(int case1);
+
+                // @overlap
+                <<public partial MyUnion(string case2);>>
             }
             """,
             ["UT0002"]
@@ -1790,6 +1753,182 @@ public class CustomUnionSourceGeneratorTests
     }
 
 
+    [TestMethod]
+    public void TestNestedCases()
+    {
+        // nested types are used as the union's cases when no constructors are defined
+        TestGenerator<CustomUnionSourceGenerator>(
+            """
+            // @union
+            public partial struct MyUnion
+            {
+                public record struct A(int x);
+                public record struct B;
+                public record struct C(int x);
+                public record struct D;
+                public interface E;
+            }
+
+            public class CE : MyUnion.E { }
+            """,
+            """
+            using System;
+            using System.Diagnostics;
+
+            MyUnion uA = new MyUnion.A(10);
+            MyUnion uB = new MyUnion.B();
+            MyUnion uC = new MyUnion.C(10);
+            MyUnion uD = new MyUnion.D();
+            MyUnion uE = new CE();
+            """
+            );
+    }
+
+    [TestMethod]
+    public void TestFactories_ConstructorCases()
+    {
+        TestGenerator<CustomUnionSourceGenerator>(
+            """
+            // @union @factory
+            public partial struct MyUnion
+            {
+                public partial MyUnion(A value);
+                public partial MyUnion(B value);
+                public partial MyUnion(C value);
+                public partial MyUnion(D value);
+                public partial MyUnion(E value);
+                public partial MyUnion(int[] value); // arrays are not nominal types (cannot infer a factory name)
+            }
+
+            public record struct A(int x);
+            public record struct B;
+            public record C(int x);
+            public record D;
+            public interface E {}
+
+            """,
+            generatedText =>
+            {
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "A"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "B"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "C"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "D"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "E")); // interface types are not constructable
+            },
+            """
+            using System;
+            using System.Diagnostics;
+
+            MyUnion uA = MyUnion.A(10);
+            MyUnion uB = MyUnion.B();
+            MyUnion uC = MyUnion.C(5);
+            MyUnion uD = MyUnion.D();
+            """
+            );
+    }
+
+    [TestMethod]
+    public void TestFactories_NestedCases()
+    {
+        TestGenerator<CustomUnionSourceGenerator>(
+            """
+            // @union @factory
+            public partial struct MyUnion
+            {
+                public record struct A(int x);
+                public record struct B;
+                public record C(int x);
+                public record D;
+                public interface E;
+            }
+            """,
+            generatedText =>
+            {
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "A"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "B"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "C"));
+                Assert.IsTrue(HasFactory(generatedText, "MyUnion", "D"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "E")); // interface types are not constructable
+            },
+            """
+            using System;
+            using System.Diagnostics;
+
+            MyUnion uA = MyUnion.A(10);
+            MyUnion uB = MyUnion.B();
+            MyUnion uC = MyUnion.C(5);
+            MyUnion uD = MyUnion.D();
+            """
+            );
+    }
+
+    [TestMethod]
+    public void TestFactories_NotRequested()
+    {
+        // No factories exist when not requested
+        TestGenerator<CustomUnionSourceGenerator>(
+            """
+            // @union
+            public partial struct MyUnion
+            {
+                public partial MyUnion(A value);
+                public partial MyUnion(B value);
+                public partial MyUnion(C value);
+                public partial MyUnion(D value);
+                public partial MyUnion(E value);
+            }
+
+            public record struct A(int x);
+            public record struct B;
+            public record C(int x);
+            public record D;
+            public interface E {}
+
+            """,
+            generatedText =>
+            {
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "A"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "B"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "C"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "D"));
+                Assert.IsFalse(HasFactory(generatedText, "MyUnion", "E"));
+            }
+            );
+    }
+
+    [TestMethod]
+    public void TestFactories_Singletons()
+    {
+        // factories for reference type cases use pre-allocated singletons
+        TestGenerator<CustomUnionSourceGenerator>(
+            """
+            // @union @factory
+            public partial struct MyUnion
+            {
+                public record struct A;
+                public record B;
+                public record C(int x);
+                public record struct D(int x);
+            }
+            """,
+            generatedText =>
+            {
+                Assert.IsFalse(HasSingleton(generatedText, "A")); // no singleton for struct case
+                Assert.IsTrue(HasSingleton(generatedText, "B"));  // yes, singleton
+                Assert.IsFalse(HasSingleton(generatedText, "C")); // no singleton for reference case with parameters
+                Assert.IsFalse(HasSingleton(generatedText, "D")); // no singleton for struct case with parameters
+            },
+            """
+            using System;
+            using System.Diagnostics;
+
+            MyUnion uA = MyUnion.A();
+            MyUnion uB = MyUnion.B();
+            MyUnion uC = MyUnion.C(42);
+            MyUnion uD = MyUnion.D(99);
+            """
+            );
+    }
 
     #region Generated Text Checks
 
@@ -1865,6 +2004,24 @@ public class CustomUnionSourceGeneratorTests
     {
         var expected = $"namespace {namespaceName}";
         return text.Contains(expected);
+    }
+
+    /// <summary>
+    /// Returns true if the generated text contains a factory method for the specified case type.
+    /// </summary>
+    private static bool HasFactory(string text, string unionType, string caseType)
+    {
+        var test = $"static {unionType} {caseType}(";
+        return text.Contains(test);
+    }
+
+    /// <summary>
+    /// Returns true if the generated text contains a declaration for a singleton instance of the specified case type.
+    /// </summary>
+    private static bool HasSingleton(string text, string caseType)
+    {
+        var test = $"{caseType}_singleton";
+        return text.Contains(test);
     }
 
     #endregion
