@@ -1,8 +1,8 @@
 ﻿# UnionTypes.Toolkit.Generator
 
-A C# source generator library for generating custom union types compatible with the C# union types feature.
+A C# source generator package for generating custom union types compatible with the C# union types feature.
 
-It currently implements a single generator that uses techniques to avoid boxing and minimize memory footprint.
+It currently implements a source generator that generates non-boxing unions with a variety of customization options to help you generate the best storage layout for your union's case types.
 
 The generator is purely standalone; the generated union source does not depend on other libraries at runtime to function.
 
@@ -33,4 +33,31 @@ interface IManifest { ... }
 
 In this example, there will be a single field storing a struct that contains enough space to store either an int, float, Coordinate or the address Id and a sparate object field used to store either a string, IManifest or the address Name.
 
-[Learn how to customize the union generation further](https://github.com/mattwar/UnionTypes.Toolkit)
+## Discriminated Unions
+
+To declare a union that acts like a more traditional discriminated union, declare the partial struct with nested type declarations (no constructors) and add the `@factory` property in the comments.
+
+```csharp
+// @union @factory
+public partial struct MyUnion
+{
+    public record struct Coordinate(float Longitude, float Latitude);
+    public record struct Address(int Id, string Name);
+    public record struct Unknown;
+}
+
+var u = MyUnion.Coordinate(101f, 223f);
+...
+var _ = u switch 
+{
+    MyUnion.Coordinate(var longitude, var latitude) => ...,
+    MyUnion.Address a => ...,
+    MyUnion.Unknown => ...;
+};
+```
+
+## Documentation
+
+For more detailed information on using the generator and ways to customize the generated union types, [Click Here](https://github.com/mattwar/UnionTypes.Toolkit/docs/UnionTypes.Toolkit.Generator.md)
+
+

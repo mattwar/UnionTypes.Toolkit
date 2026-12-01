@@ -22,4 +22,4 @@ A family of generic union types `FatUnion<T1, T2>`, `FatUnion<T1, T2, T3>`, etc.
 You can use these without declaring a unique named union type.
 The held value will not be boxed, but the type has space for all cases, similar to a tuple.
 
-[Learn about using the toolkit in your project here.](https://github.com/mattwar/UnionTypes.Toolkit)
+[Learn about using the toolkit in your project here.](https://github.com/mattwar/UnionTypes.Toolkit/docs/UnionTypes.Toolkit.md)
