@@ -37,48 +37,20 @@ In this example, there will be a single field storing a struct that contains eno
 
 The C# union feature is not a traditional discriminated union but is instead a type union that allows you to use any types you choose as part of the union, and not just types that are declared together with the union.
 
-You can simulate a discriminated union by declaring custom types for each case of your union. To avoid naming conflicts, you can to declare the cases as nested types within the union's body.
+To declare a union that acts more like a traditional discriminated union simply omit declaring the constructors and instead declare nested types for each case inside the union's body.
+The generator will use the nested types as the case types.
 
 ```csharp
-// @union
-public partial struct Delivery
+public partial struct Shape
 {
-    public partial MyUnion(Address value);
-    public partial MyUnion(Employee value);
-    public partial MyUnion(Unknown value);
-
-    public record struct Shipping(string name, string street, string country, string region);
-    public record struct Digital(string email);
+    public record struct Point(float X, float Y);
+    public record struct Circle(Point Center, float Radius);
+    public record struct Rectangle(Point TopLeft, Point BottomRight);
     public record struct Unknown;
 }
 
-Delivery u = new Delivery.Digital("itsme@email.net");
-```
-
-If nested declared types are case types, you can omit the declaration of the partial constructors.
-The generator will assume the nested types are intended to be case types.
-
-```csharp
-// @union
-public partial struct Delivery
-{
-    public record struct Shipping(string name, string street, string country, string region);
-    public record struct Digital(string email);
-    public record struct Unknown;
-}
-```
-
-To complete the illusion that the generated type union is a discriminated union, you can enable factories.  See below.
-
-```csharp
-// @union @factory
-public partial struct Delivery
-{
-    public record struct Shipping(string name, string street, string country, string region);
-    public record struct Digital(string email);
-}
-
-var u = Delivery.Digital("itsme@email.net");
+Shape shape = new Shape.Point(10f, 20f);
+if (shape is Shape.Point p) { ... }
 ```
 
 ## Factories
@@ -105,7 +77,7 @@ if (shape is Shape.Point p) { ... }
 ```
 
 **Singletons**  
-While you will probably use structs for case types to avoid all boxing, if a case type itself has no members the generator will form a union containing the same  instance of that case type each time the factory is called to avoid unnecessary allocation.
+If a case type itself has no members the factory will return a union instance containing the same instance of that case type each time the factory is called.
 
 ```csharp
 // @union @factory
@@ -119,7 +91,6 @@ public partial struct Door
 var state = Door.Closed(); // always the same instance
 if (state is Door.Closed) { ... }
 ```
-
 
 ## Null Protection
 
