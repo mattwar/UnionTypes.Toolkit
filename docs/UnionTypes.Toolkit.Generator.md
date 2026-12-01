@@ -35,10 +35,9 @@ In this example, there will be a single field storing a struct that contains eno
 
 ## Discriminated Unions
 
-The C# union feature is not a traditional discriminated union but is instead a type union that allows you to use any types you choose as part of the union, and not just types that are declared together with the union.
+The C# union feature is not a traditional discriminated union but is instead a type union that allows you to use any available types as cases of the union.
 
-To declare a union that acts more like a traditional discriminated union simply omit declaring the constructors and instead declare nested types for each case inside the union's body.
-The generator will use the nested types as the case types.
+To declare a union that acts more like a traditional discriminated union, one that declares all its cases together with the union, simply omit the partial constructors and instead declare nested types for each case inside the union's body. The generator will use the nested types as the case types.
 
 ```csharp
 public partial struct Shape
