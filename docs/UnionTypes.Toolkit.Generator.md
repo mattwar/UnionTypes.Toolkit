@@ -55,12 +55,13 @@ if (shape is Shape.Point p) { ... }
 
 ## Factories
 
-The generator can generate factory methods for your union, for all the simple constructable types used as case types. 
+The generator will generate factory methods for all the union's simple constructable case types, such as class, struct and record cases having only primary constructors.
 
-Using factories instead of using `new` to construct a case type will produce a union instance instead of a case type instance. This will allieviate the need for target typing to coerce the value into the union type and is more consise than constructing both the case value and union instance manually.
+Each factory method will return an instance of the union type (not the case type), allowing you to produce the union instance without relying on target type coercion.
 
 To do this, include the `@factory` property in the comments before the union.
-The factory methods will be generated as extension methods in an extension class in the same namespace as the union type. This is done so the factory and any associated nested type can share the same name.
+The factory methods will be generated as extension methods in an extension class in the same namespace as the union type. 
+Extension methods are used to allow the factory methods and case types to share the same names when the case types are nested inside the union declaration.
 
 ```csharp
 // @union @factory
@@ -77,7 +78,7 @@ if (shape is Shape.Point p) { ... }
 ```
 
 **Singletons**  
-If a case type itself has no members the factory will return a union instance containing the same instance of that case type each time the factory is called.
+If a case type itself has no members the factory method will return the same instance of that case type each time it is called, avoiding unnecessary allocations.
 
 ```csharp
 // @union @factory
