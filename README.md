@@ -5,10 +5,10 @@
 
 This repo is the source beind two packages available on Nuget.
 
-- [UnionTypes.Toolkit](docs/UnionTypes.Toolkit.md) - a library of common custom union types  
+- [UnionTypes.Toolkit](https://www.nuget.org/packages/UnionTypes.Toolkit) - a library of common custom union types  
    [![NuGet](https://img.shields.io/nuget/v/UnionTypes.Toolkit)](https://www.nuget.org/packages/UnionTypes.Toolkit)
 
-- [UnionTypes.Toolkit.Generator](docs/UnionTypes.Toolkit.Generator.md) - a source generator for non-boxing custom unions  
+- [UnionTypes.Toolkit.Generator](https://www.nuget.org/packages/UnionTypes.Toolkit.Generator) - a source generator for non-boxing custom unions  
    [![NuGet](https://img.shields.io/nuget/v/UnionTypes.Toolkit.Generator)](https://www.nuget.org/packages/UnionTypes.Toolkit.Generator)
 
 ## What is this?
