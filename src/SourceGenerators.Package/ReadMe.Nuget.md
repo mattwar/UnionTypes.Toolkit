@@ -58,6 +58,6 @@ var _ = u switch
 
 ## Documentation
 
-For more detailed information on using the generator and ways to customize the generated union types, [Click Here](https://github.com/mattwar/UnionTypes.Toolkit/docs/UnionTypes.Toolkit.Generator.md)
+For more detailed information on using the generator and ways to customize the generated union types, [Click Here](https://github.com/mattwar/UnionTypes.Toolkit/blob/main/docs/UnionTypes.Toolkit.Generator.md)
 
 
