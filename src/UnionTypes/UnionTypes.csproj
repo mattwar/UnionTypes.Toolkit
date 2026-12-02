@@ -11,6 +11,7 @@
     <TransformOnBuild>True</TransformOnBuild>
     <Authors>Matt Warren</Authors>
     <Description>A collection of common union types and tools to build custom ones.</Description>
+    <PackageTags>union;unions;union-types;option;option-type;maybe;result;result-type;oneof;sum-types</PackageTags>
     <PackageProjectUrl>https://github.com/mattwar/UnionTypes.Toolkit</PackageProjectUrl>
     <PackageReadmeFile>ReadMe.Nuget.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/mattwar/UnionTypes.Toolkit</RepositoryUrl>

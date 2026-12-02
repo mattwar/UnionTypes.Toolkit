@@ -15,7 +15,7 @@
     <Description>A C# source generator for generating custom overlapped union types.</Description>
     <PackageReleaseNotes></PackageReleaseNotes>
     <Copyright>Copyright</Copyright>
-    <PackageTags>UnionTypes.Toolkit.Generators, analyzers</PackageTags>
+    <PackageTags>union;unions;non-boxing;nonboxing;discriminated;discriminated-unions;union-types;generator;oneof;sum-types</PackageTags>
     <DevelopmentDependency>true</DevelopmentDependency>
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToOutput</TargetsForTfmSpecificContentInPackage>
